@@ -51,18 +51,24 @@ pub fn Ramp(comptime Time: type, comptime Value: type) type {
 
             // The given time is greater than the last control point.
             if (lowerBound == self.controlPoints.items.len) {
-                return try self.controlPoints.insert(self.allocator, lowerBound, point);
+                return try self.controlPoints.append(self.allocator, point);
             }
 
             // The given time is equal to the last control point so we don't add a new point at the same time.
+            // Instead we update the existing control point.
             if (self.controlPoints.items[lowerBound].time == point.time) {
+                self.controlPoints.items[lowerBound] = point;
                 return;
             }
 
             return try self.controlPoints.insert(self.allocator, lowerBound, point);
         }
 
-        pub fn sample(self: *@This(), t: Time) Value {
+        pub fn sample(self: *const @This(), t: Time) Value {
+            if (self.controlPoints.items.len == 0) {
+                return 0.0;
+            }
+
             // The lower bound is the index of the first control point that is greater or equal to the given time.
             const lowerBound = sort.lowerBound(ControlPoint, self.controlPoints.items, t, compareControlPoints);
 
@@ -87,7 +93,7 @@ pub fn Ramp(comptime Time: type, comptime Value: type) type {
             };
         }
 
-        fn sampleLinear(self: *@This(), lowerBound: usize, t: Time) Value {
+        fn sampleLinear(self: *const @This(), lowerBound: usize, t: Time) Value {
             const start = self.controlPoints.items[lowerBound - 1];
             const end = self.controlPoints.items[lowerBound];
             const timeRange = end.time - start.time;
