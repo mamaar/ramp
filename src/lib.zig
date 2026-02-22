@@ -46,14 +46,19 @@ pub fn Ramp(comptime Time: type, comptime Value: type) type {
             if (self.controlPoints.items.len == 0) {
                 return try self.controlPoints.append(self.allocator, point);
             }
-            if (point.time < self.controlPoints.items[0].time) {
-                return try self.controlPoints.insert(self.allocator, 0, point);
-            }
-            if (point.time > self.controlPoints.items[self.controlPoints.items.len - 1].time) {
-                return try self.controlPoints.append(self.allocator, point);
-            }
 
             const lowerBound = sort.lowerBound(ControlPoint, self.controlPoints.items, point.time, compareControlPoints);
+
+            // The given time is greater than the last control point.
+            if (lowerBound == self.controlPoints.items.len) {
+                return try self.controlPoints.insert(self.allocator, lowerBound, point);
+            }
+
+            // The given time is equal to the last control point so we don't add a new point at the same time.
+            if (self.controlPoints.items[lowerBound].time == point.time) {
+                return;
+            }
+
             return try self.controlPoints.insert(self.allocator, lowerBound, point);
         }
 
@@ -73,7 +78,7 @@ pub fn Ramp(comptime Time: type, comptime Value: type) type {
             // we need to evaluate the extrapolation strategy on the end of the ramp.
             if (lowerBound == self.controlPoints.items.len) {
                 return switch (self.extrapolationType) {
-                    .clamp => return self.controlPoints.items[lowerBound - 1].value,
+                    .clamp => self.controlPoints.items[lowerBound - 1].value,
                 };
             }
 
@@ -82,7 +87,7 @@ pub fn Ramp(comptime Time: type, comptime Value: type) type {
             };
         }
 
-        pub fn sampleLinear(self: *@This(), lowerBound: usize, t: Time) Value {
+        fn sampleLinear(self: *@This(), lowerBound: usize, t: Time) Value {
             const start = self.controlPoints.items[lowerBound - 1];
             const end = self.controlPoints.items[lowerBound];
             const timeRange = end.time - start.time;
@@ -102,9 +107,15 @@ test "add point" {
     try r.addPoint(.{ .time = 1.0, .value = 1.0 });
     try r.addPoint(.{ .time = 0.5, .value = 0.5 });
 
+    try std.testing.expectEqual(3, r.controlPoints.items.len);
+
     try std.testing.expectEqual(0.0, r.controlPoints.items[0].value);
     try std.testing.expectEqual(0.5, r.controlPoints.items[1].value);
     try std.testing.expectEqual(1.0, r.controlPoints.items[2].value);
+
+    // Insert a point at a time that we already have.
+    try r.addPoint(.{ .time = 1.0, .value = 100.0 });
+    try std.testing.expectEqual(3, r.controlPoints.items.len);
 }
 
 test "sample" {
