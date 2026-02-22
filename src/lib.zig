@@ -25,6 +25,14 @@ pub fn Ramp(comptime Time: type, comptime Value: type) type {
             value: Value,
         };
 
+        const SampleTuple = struct {
+            lowerBound: usize,
+            start: ControlPoint,
+            end: ControlPoint,
+        };
+
+        const zero = mem.zeroes(ControlPoint);
+
         fn compareControlPoints(t: Time, cp: ControlPoint) math.Order {
             return math.order(t, cp.time);
         }
@@ -64,42 +72,56 @@ pub fn Ramp(comptime Time: type, comptime Value: type) type {
             return try self.controlPoints.insert(self.allocator, lowerBound, point);
         }
 
+        pub fn getPoint(self: *const @This(), pointIndex: usize) ControlPoint {
+            if (self.controlPoints.items.len == 0) {
+                return zero;
+            }
+
+            // Return the actual point if the index is valid
+            if (pointIndex >= 0 and pointIndex < self.controlPoints.items.len) {
+                return self.controlPoints.items[pointIndex];
+            }
+
+            return switch (self.extrapolationType) {
+                .clamp => {
+                    if (pointIndex < 0) {
+                        return self.controlPoints.items[0];
+                    } else {
+                        return self.controlPoints.getLast();
+                    }
+                },
+            };
+        }
+
         pub fn sample(self: *const @This(), t: Time) ?Value {
             if (self.controlPoints.items.len == 0) {
                 return null;
             }
 
-            // The lower bound is the index of the first control point that is greater or equal to the given time.
-            const lowerBound = sort.lowerBound(ControlPoint, self.controlPoints.items, t, compareControlPoints);
-
-            // So if the give time is less than the first control point,
-            // we need to evaluate the extrapolation strategy at the beginning of the ramp.
-            if (lowerBound == 0) {
-                return switch (self.extrapolationType) {
-                    .clamp => self.controlPoints.items[lowerBound].value,
-                };
-            }
-
-            // When no such item exists, the lower bound is the length of the control points array and
-            // we need to evaluate the extrapolation strategy on the end of the ramp.
-            if (lowerBound == self.controlPoints.items.len) {
-                return switch (self.extrapolationType) {
-                    .clamp => self.controlPoints.items[lowerBound - 1].value,
-                };
-            }
+            const cursor = self.currentTuple(t);
 
             return switch (self.segmentType) {
-                .linear => self.sampleLinear(lowerBound, t),
+                .linear => self.sampleLinear(t, cursor),
             };
         }
 
-        fn sampleLinear(self: *const @This(), lowerBound: usize, t: Time) Value {
-            const start = self.controlPoints.items[lowerBound - 1];
-            const end = self.controlPoints.items[lowerBound];
-            const timeRange = end.time - start.time;
-            const valueRange = end.value - start.value;
-            const sampleOverTime = valueRange / timeRange * (t - start.time);
-            return start.value + sampleOverTime;
+        fn sampleLinear(_: *const @This(), t: Time, cursor: SampleTuple) Value {
+            const timeRange = cursor.end.time - cursor.start.time;
+            const valueRange = cursor.end.value - cursor.start.value;
+            const sampleOverTime = valueRange / timeRange * (t - cursor.start.time);
+            return cursor.start.value + sampleOverTime;
+        }
+
+        fn currentTuple(self: *const @This(), t: Time) SampleTuple {
+            const lowerBound = sort.lowerBound(ControlPoint, self.controlPoints.items, t, compareControlPoints);
+            const start = self.getPoint(lowerBound - 1);
+            const end = self.getPoint(lowerBound);
+
+            return .{
+                .lowerBound = lowerBound,
+                .start = start,
+                .end = end,
+            };
         }
     };
 }
