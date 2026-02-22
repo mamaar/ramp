@@ -6,15 +6,17 @@ A Zig library for interpolating values over time using control points.
 
 A ramp is a set of sorted control points that maps a time value to an output value. Between control points, values are interpolated. Outside the range of control points, values are extrapolated according to a configurable strategy.
 
-```
-value
-  4 |            *
-    |          /
-  2 |      *
-    |    /
-  0 *
-    +--+--+--+--→ time
-    0  1  2  3
+```mermaid
+---
+config:
+  themeVariables:
+    xyChart:
+      plotColorPalette: "#4c8eda"
+---
+xychart-beta
+    x-axis "Time" 0 --> 1
+    y-axis "Value" 0 --> 1
+    line [0, 0.5, 0.5, 0.5, 1]
 ```
 
 `Ramp` is parameterized by `Time` and `Value` types, both of which must support standard arithmetic operations (typically `f32` or `f64`).
