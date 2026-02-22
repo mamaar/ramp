@@ -64,9 +64,9 @@ pub fn Ramp(comptime Time: type, comptime Value: type) type {
             return try self.controlPoints.insert(self.allocator, lowerBound, point);
         }
 
-        pub fn sample(self: *const @This(), t: Time) Value {
+        pub fn sample(self: *const @This(), t: Time) ?Value {
             if (self.controlPoints.items.len == 0) {
-                return 0.0;
+                return null;
             }
 
             // The lower bound is the index of the first control point that is greater or equal to the given time.
@@ -119,22 +119,26 @@ test "add point" {
     try std.testing.expectEqual(0.5, r.controlPoints.items[1].value);
     try std.testing.expectEqual(1.0, r.controlPoints.items[2].value);
 
-    // Insert a point at a time that we already have.
+    // Insert a point at a time that we already have updates the existing control point.
     try r.addPoint(.{ .time = 1.0, .value = 100.0 });
     try std.testing.expectEqual(3, r.controlPoints.items.len);
+    try std.testing.expectEqual(100.0, r.controlPoints.items[2].value);
 }
 
-test "sample" {
+test "sample linear clamp" {
     const allocator = std.testing.allocator;
     var r = Ramp(f32, f32).init(allocator, .linear, .clamp);
     defer r.deinit();
+
+    // No control points return null
+    try std.testing.expectEqual(null, r.sample(0.5));
 
     try r.addPoint(.{ .time = 0.0, .value = 0.0 });
     try r.addPoint(.{ .time = 1.0, .value = 2.0 });
     try r.addPoint(.{ .time = 2.0, .value = 4.0 });
     try r.addPoint(.{ .time = 3.0, .value = 6.0 });
 
-    try std.testing.expectEqual(1.0, r.sample(0.5));
-    try std.testing.expectEqual(3.0, r.sample(1.5));
-    try std.testing.expectEqual(5.5, r.sample(2.75));
+    try std.testing.expectEqual(1.0, r.sample(0.5).?);
+    try std.testing.expectEqual(3.0, r.sample(1.5).?);
+    try std.testing.expectEqual(5.5, r.sample(2.75).?);
 }
